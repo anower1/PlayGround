@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>রিকশা — ঢাকা চালক</title>
+  <style>
+    :root { --ink:#162514; --cream:#f5efdc; --green:#08704a; --red:#dc4d44; --yellow:#ffc84a; }
+    *{box-sizing:border-box} html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#101712;font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif}
+    canvas{display:block;width:100%;height:100%;touch-action:none}
+    #hud{position:fixed;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:flex-start;padding:14px 18px;pointer-events:none;color:white;text-shadow:0 2px 8px #0008}
+    .brand{font-weight:900;font-size:24px;letter-spacing:.5px}.brand small{display:block;font-size:10px;font-weight:800;letter-spacing:3px;color:#ffe3a1;margin-top:-2px}
+    .stats{display:flex;gap:8px}.stat{min-width:92px;padding:8px 12px;border-radius:14px;background:#13251ed9;border:1px solid #ffffff22;backdrop-filter:blur(8px);text-align:center;font-weight:900;font-size:16px}
+    .stat span{display:block;font-size:9px;text-transform:uppercase;letter-spacing:1.4px;color:#c9d6c8}
+    #mission{position:fixed;left:50%;top:86px;transform:translateX(-50%);width:min(520px,calc(100% - 28px));padding:10px 16px;border-radius:14px;background:#20382ddf;color:#fff;text-align:center;border:1px solid #ffffff28;box-shadow:0 8px 24px #0005;font-size:13px;transition:.25s}
+    #mission strong{color:#ffd45b}.progress{height:4px;border-radius:99px;background:#ffffff22;margin-top:7px;overflow:hidden}.progress i{display:block;height:100%;width:0;background:#ffd45b;transition:width .2s}
+    #start,#gameover{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:linear-gradient(150deg,#19351dcb,#0f1d17c9);z-index:5}
+    .panel{width:min(440px,100%);border-radius:28px;background:#f7f1df;color:var(--ink);padding:28px;text-align:center;box-shadow:0 22px 70px #0008;border:1px solid #fff}.panel h1{margin:2px 0 4px;font-size:56px;line-height:.9}.panel h1 small{display:block;font-size:15px;letter-spacing:5px;margin-top:10px;color:#9a4b3d}.panel p{line-height:1.6;color:#526054;font-weight:700}.panel .tag{display:inline-block;padding:7px 10px;border-radius:99px;background:#ffdc78;font-size:11px;font-weight:900}.panel button{width:100%;border:0;border-radius:16px;padding:15px 18px;background:#08704a;color:white;font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 8px 0 #064a34}
+    #gameover{display:none}.controls{position:fixed;left:18px;right:18px;bottom:16px;display:flex;justify-content:space-between;pointer-events:none}.pad{display:flex;gap:10px}.control{pointer-events:auto;width:62px;height:62px;border:2px solid #ffffff66;border-radius:50%;background:#173127cc;color:white;font-size:24px;font-weight:900;touch-action:none;box-shadow:0 6px 18px #0005;user-select:none}.control:active{transform:scale(.94);background:#08704a}
+    #bell{background:#ffc84a;color:#3d3218}.hidden{display:none!important}
+    @media(max-width:600px){#hud{padding:8px}.brand{font-size:18px}.stat{min-width:68px;padding:7px 8px;font-size:13px}.stat span{font-size:7px}#mission{top:64px}.controls{bottom:10px}.control{width:56px;height:56px}.panel h1{font-size:46px}}
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="brand">রিকশা <small>ঢাকা চালক</small></div><div class="stats"><div class="stat">৳ <b id="money">0</b><span>আয়</span></div><div class="stat"><b id="time">60</b><span>সেকেন্ড</span></div></div></div>
+<div id="mission"><strong id="missionTitle">চ্যালেঞ্জ শুরু</strong><div id="missionText">যাত্রী নিয়ে গন্তব্যে পৌঁছাও</div><div class="progress"><i id="progress"></i></div></div>
+<div id="start"><div class="panel"><div class="tag">ঢাকা • আরকেড</div><h1>রিকশা <small>একদিনের চাকরি</small></h1><p>ট্রাফিক, ঘুঁটি এবং অবাঞ্ছিত জট এড়িয়ে যাত্রীদূরত্ব মাপো।</p><button id="play">রওনা দাও</button></div></div>
+<div id="gameover"><div class="panel"><div class="tag" id="resultTag">শফট শেষ</div><h1 id="resultTitle">চমৎকার!</h1><p id="resultText"></p><button id="again">আবার চালাও</button></div></div>
+<div class="controls"><div class="pad"><button class="control" data-key="left">◀</button><button class="control" data-key="right">▶</button></div><button class="control" id="bell" title="ঘণ্টা">♪</button></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,dpr,playing=false,last=0,t=60,money=0,score=0,distance=0,shake=0,bell=false;
+const keys={left:false,right:false};
+let player={x:0,y:0,w:58,h:86,lean:0};
+let road,objects=[],passengers=[];
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);player.y=H*.78;player.x=road?player.x:W/2}
+addEventListener('resize',resize);
+function reset(){road=0;objects=[];passengers=[];t=60;money=0;score=0;distance=0;shake=0;player.x=W/2;player.lean=0;playing=true;document.getElementById('start').classList.add('hidden');document.getElementById('gameover').style.display='none';last=performance.now();requestAnimationFrame(loop)}
+function rand(a,b){return a+Math.random()*(b-a)}
+function spawn(){const lane=[.25,.5,.75][Math.floor(rand(0,3))]*W;const r=Math.random();if(r<.42){objects.push({type:'auto',x:lane,y:-100,w:54,h:92,spd:rand(70,130),color:['#e7a523','#2d7b9c','#a74c52'][Math.floor(rand(0,3))]})}else if(r<.72){objects.push({type:'cart',x:lane,y:-80,w:62,h:52,spd:rand(90,150)})}else{passengers.push({x:lane,y:-40,kind:Math.random()<.5?'প': 'য'})}}
+function drawRoad(){ctx.fillStyle='#2d3c2a';ctx.fillRect(0,0,W,H);ctx.fillStyle='#d9c18b';ctx.fillRect(W*.12,0,W*.76,H);ctx.fillStyle='#bbb08d';ctx.fillRect(W*.12,0,W*.76,H);ctx.fillStyle='#b8aa83';for(let i=-100;i<H;i+=160){ctx.fillRect(W*.12,i+((road*.3)%160),W*.76,18)}ctx.fillStyle='#4a4740';ctx.fillRect(W*.12-10,0,10,H);ctx.fillRect(W*.88,0,10,H);ctx.fillStyle='#f1de8a';for(let x=W*.12;x<W*.88;x+=28){ctx.fillRect(x,road%48-48,7,24)}ctx.fillStyle='#e9e4c4';for(let i=0;i<30;i++){let y=(i*73+road*.25)%H;ctx.fillRect((i*137)%W,y,rand(2,5),2)}}
+function rickshaw(x,y,lean=0){ctx.save();ctx.translate(x,y);ctx.rotate(lean);ctx.fillStyle='#10170f';ctx.beginPath();ctx.ellipse(0,32,31,8,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f2c64d';ctx.fillRect(-28,-22,56,52);ctx.fillStyle='#16815a';ctx.fillRect(-26,-25,52,18);ctx.fillStyle='#e7e0bb';ctx.beginPath();ctx.moveTo(-20,-28);ctx.lineTo(20,-28);ctx.lineTo(13,-58);ctx.lineTo(-13,-58);ctx.closePath();ctx.fill();ctx.strokeStyle='#c8d7c1';ctx.lineWidth=3;ctx.beginPath();ctx.arc(-32,28,18,-Math.PI/2,Math.PI/2);ctx.stroke();ctx.beginPath();ctx.arc(32,28,18,-Math.PI/2,Math.PI/2);ctx.stroke();ctx.fillStyle='#1d2b20';ctx.beginPath();ctx.arc(-32,28,12,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(32,28,12,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#ca3d32';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-13,-58);ctx.lineTo(-18,-84);ctx.lineTo(-28,-86);ctx.moveTo(13,-58);ctx.lineTo(18,-84);ctx.lineTo(28,-86);ctx.stroke();ctx.fillStyle='#9e5a37';ctx.beginPath();ctx.arc(0,-92,9,0,7);ctx.fill();ctx.fillStyle='#263329';ctx.fillRect(-13,-84,26,28);ctx.restore()}
+function auto(o){ctx.save();ctx.translate(o.x,o.y);ctx.fillStyle=o.color;ctx.fillRect(-o.w/2,-o.h/2,o.w,o.h);ctx.fillStyle='#d6e4d8';ctx.fillRect(-o.w/2+7,-o.h/2+12,o.w-14,26);ctx.fillStyle='#fff6bd';ctx.fillRect(-o.w/2+5,o.h/2-12,10,7);ctx.fillRect(o.w/2-15,o.h/2-12,10,7);ctx.restore()}
+function cart(o){ctx.save();ctx.translate(o.x,o.y);ctx.fillStyle='#8a5b37';ctx.fillRect(-30,-18,60,35);ctx.fillStyle='#d39a5a';ctx.fillRect(-25,-23,50,15);ctx.strokeStyle='#352718';ctx.lineWidth=5;ctx.beginPath();ctx.arc(-20,22,10,0,7);ctx.arc(20,22,10,0,7);ctx.stroke();ctx.restore()}
+function passenger(p){ctx.save();ctx.translate(p.x,p.y);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,-10,12,0,7);ctx.fill();ctx.fillStyle='#ef6c52';ctx.fillRect(-10,-2,20,25);ctx.fillStyle='#252d25';ctx.beginPath();ctx.arc(0,-12,13,Math.PI,Math.PI*2);ctx.fill();ctx.restore()}
+function hit(a,b,pad=0){return Math.abs(a.x-b.x)<(a.w+b.w)/2-pad&&Math.abs(a.y-b.y)<(a.h+b.h)/2-pad}
+function loop(now){if(!playing)return;let dt=Math.min((now-last)/1000,.035);last=now;t-=dt;road+=dt*240;distance+=dt*16;
+ let speed=(keys.left?-1:0)+(keys.right?1:0);player.x+=speed*330*dt;player.x=Math.max(W*.15+35,Math.min(W*.85-35,player.x));player.lean+=(speed*.16-player.lean)*.12;
+ if(Math.random()<dt*.9)spawn();for(let i=objects.length-1;i>=0;i--){let o=objects[i];o.y+= (o.spd+distance*.03)*dt;if(hit(player,o,8)){objects.splice(i,1);score=Math.max(0,score-8);shake=12;bell=true}}for(let i=passengers.length-1;i>=0;i--){let p=passengers[i];p.y+=190*dt;if(hit(player,{x:p.x,y:p.y,w:30,h:36},5)){passengers.splice(i,1);money+=25;score+=25;t=Math.min(60,t+3)}}objects=objects.filter(o=>o.y<H+120);passengers=passengers.filter(p=>p.y<H+60);
+ drawRoad();for(let p of passengers)passenger(p);for(let o of objects)o.type==='auto'?auto(o):cart(o);ctx.save();if(shake>0){ctx.translate(rand(-shake,shake),rand(-shake,shake));shake*=.88}rickshaw(player.x,player.y,player.lean);ctx.restore();
+ document.getElementById('money').textContent=money;document.getElementById('time').textContent=Math.ceil(t);document.getElementById('progress').style.width=Math.min(100,distance/8)+'%';
+ if(t<=0){playing=false;end()}else requestAnimationFrame(loop)
+}
+function end(){let g=document.getElementById('gameover');g.style.display='grid';document.getElementById('resultTitle').textContent=money>=250?'শাবাশ, চালক!':'দিন শেষ';document.getElementById('resultTag').textContent=`স্কোর ${score}`;document.getElementById('resultText').textContent=`${money} টাকায় যাত্রী সেবা দিয়েছ—ভাড়া বাড়াতে গন্তব্যগুলো ধরতে থাকো।`;}
+function addControl(el,key){const on=e=>{e.preventDefault();keys[key]=true};const off=e=>{e.preventDefault();keys[key]=false};el.addEventListener('pointerdown',on);el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);el.addEventListener('pointerleave',off)}
+addControl(document.querySelector('[data-key="left"]'),'left');addControl(document.querySelector('[data-key="right"]'),'right');
+const bellBtn=document.getElementById('bell');bellBtn.addEventListener('pointerdown',()=>{bell=!bell;bellBtn.animate([{transform:'scale(.9)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:220})});
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')keys.left=true;if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')keys.right=true;if(e.key===' '){e.preventDefault();bell=true}});addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')keys.left=false;if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')keys.right=false});
+document.getElementById('play').onclick=()=>{resize();reset()};document.getElementById('again').onclick=()=>reset();resize();drawRoad();rickshaw(W/2,H*.78,0);
+</script>
+</body>
+</html>
